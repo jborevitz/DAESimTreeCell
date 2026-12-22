@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "daesim-treecell"
+version = "0.0.1"
+description = "A perennial woody plant functional type for DAESIM2-Plant, with a dividing cambium"
+requires-python = ">=3.9"
+dependencies = [
+  "numpy", "pandas", "scipy", "attrs",
+  "daesim @ git+https://github.com/NortonAlex/DAESIM@4aa6858d3e2ecad0236644473eb4670f3dfac5d3",
+]
+[project.optional-dependencies]
+test = ["pytest"]
+[tool.setuptools.packages.find]
+where = ["src"]
+[tool.pytest.ini_options]
+filterwarnings = ["ignore"]
