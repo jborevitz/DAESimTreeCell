@@ -11,7 +11,7 @@ measurements.**
 
 ## What it does
 
-DAESIM2-Plant is called unchanged for the daily physiology: canopy gas exchange,
+DAESIM2-Plant is called for the daily physiology, with two changes (see below): canopy gas exchange,
 the soil-root-leaf water path and the marginal gains of leaf and root. This
 package adds what makes a plant a tree:
 
@@ -32,7 +32,8 @@ package adds what makes a plant a tree:
 - Phloem, which limits how much sugar reaches the roots.
 - Leaf and root shares that follow DAESIM's marginal gains, remembered over about
   60 days rather than followed day by day.
-- A three-layer soil water bucket.
+- A two-layer soil water bucket: 0 to 0.3 m, where grass would root, and 0.3 to 1.0 m for
+  trees once their roots are deep enough. Change it with `--set z=0.3,0.7`.
 
 Carbon and water balances close every day (`c_err`, `w_err` in the output).
 
@@ -55,6 +56,32 @@ python examples/run_site.py weather.csv out.csv --lat -36.4 --lon 148.7 --elev 9
 The first date in the file is the planting date. Change any parameter with
 `--set name=value`. Ten years takes about one to two minutes.
 
+## Changes from DAESIM2-Plant: water uptake from several soil layers
+
+Both are in `TreePlantModel` in `tree.py`. The installed DAESIM is not edited. They have
+been agreed for this tree model and are still to be discussed with DAESIM's author.
+
+**1. Root density uses layer thickness.** DAESIM works out fine root density as
+`L_v = (W_R * f_r) / d_soil`. `f_r` is the share of roots inside one layer and `L_v` is
+described as grams of root per cubic metre of soil, so `d_soil` should be the layer's
+thickness. The value passed in is the depth from the surface to the bottom of the layer.
+The two are equal only in the top layer.
+
+**2. Layers add up.** DAESIM takes a weighted mean of the soil-to-root conductance over
+layers. Layers supply the plant side by side, so their conductances add. Each layer counts
+in proportion to its thickness, because a plain sum would grow just by slicing the soil
+more finely:
+
+    K_sr = sum over layers of  K_s * L_v / ksr_coeff * (thickness / 0.30 m)
+
+A single 0.30 m layer gives exactly DAESIM's value, so grass and crop runs with one 30 cm
+layer do not change. Runs with other layers do.
+
+MAESPA (Duursma and Medlyn 2012, doi:10.5194/gmd-5-919-2012) does the same two things:
+layer height enters each layer's resistance, and layers are combined in parallel.
+
+Use `--set root_thickness=0 root_sum=0` for DAESIM's version.
+
 ## Known limits
 
 - One average tree per stand: no seedlings, deaths, competition, fire or grazing.
@@ -62,6 +89,13 @@ The first date in the file is the planting date. Change any parameter with
   diameter are not independent.
 - No grass competing for water around a young tree.
 - No groundwater, and no water running on from upslope.
+
+## DAESIM version
+
+Pinned to Yasar Adeel's faster branch
+([4d889a6](https://github.com/thestochasticman/DAESIM/commit/4d889a6299c18e0c6d8c9ad14956f4b57da1431a)),
+which is one commit ahead of Alexander Norton's main (4aa6858). A 150-day tree run gave the
+same results on both to rounding error.
 
 ## Layout
 

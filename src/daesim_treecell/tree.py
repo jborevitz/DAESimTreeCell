@@ -1,7 +1,8 @@
 """DAESimTreeCell: a perennial, woody plant functional type on DAESIM2-Plant.
 
 Physiology (daily): DAESIM2-Plant's canopy gas exchange, soil-root-leaf
-hydraulics and marginal leaf/root allocation, called unchanged.
+hydraulics and marginal leaf/root allocation, with two changes to
+water uptake from several soil layers (see TreePlantModel).
 Development (slow): a cambium that divides, and a switch that makes each new
 cell xylem or phloem. Carbon pools are g C m-2 ground. No phase ever ends.
 """
@@ -18,6 +19,37 @@ from daesim.canopygasexchange import CanopyGasExchange
 from daesim.soillayers import SoilLayers
 from daesim.plantcarbonwater import PlantModel
 from daesim.plantallocoptimal import PlantOptimalAllocation
+
+
+class TreePlantModel(PlantModel):
+    """DAESIM2-Plant with two changes to how roots in several soil layers take up water.
+
+    1. Root density uses layer thickness. DAESIM (plantcarbonwater.py, L_v = W_R*f_r/d_soil)
+       is passed the depth from the surface to the bottom of the layer, but f_r is the root
+       share inside that layer, so its volume is the layer's thickness.
+    2. Layers act side by side, so their conductances add up. DAESIM takes a weighted mean,
+       so reaching a new layer can lower the total. Each layer counts in proportion to its
+       thickness: a plain sum would grow just by slicing the soil more finely.
+
+    D_REF scales the sum so that a single 0.30 m layer gives exactly DAESIM's value, which
+    keeps the meaning of ksr_coeff.
+    """
+    D_REF = 0.30            # m
+    layer_thickness = True  # False = DAESIM's depth from surface
+    add_layers = True       # False = DAESIM's weighted mean
+    _k_total = None
+
+    def soil_root_hydraulic_conductivity(self, W_R, K_s, f_r, d_soil):
+        dz = np.diff(np.insert(np.asarray(d_soil, float), 0, 0.0))
+        k = super().soil_root_hydraulic_conductivity(W_R, K_s, f_r, dz if self.layer_thickness else d_soil)
+        if self.add_layers:
+            k = k*dz/self.D_REF                 # now a conductance per layer; DAESIM's weights
+            self._k_total = float(np.sum(k))    # for soil water potential follow from it
+        return k
+
+    def soil_root_hydraulic_conductance_l(self, K_sr, LAI):
+        # DAESIM passes the weighted mean over layers here; use the sum instead
+        return super().soil_root_hydraulic_conductance_l(self._k_total if self.add_layers else K_sr, LAI)
 
 
 @dataclass
@@ -80,13 +112,15 @@ class TreeParams:
     p_mid: float = 0.5
     p_steep: float = 10.0
     # soil
-    z: tuple = (0.2, 0.3, 0.5)   # m
+    z: tuple = (0.3, 0.7)        # m: a shallow layer (grass depth) and a deep one for trees
     stones: float = 0.35         # volume holding no water
     psi_fc: float = -0.10        # MPa
     psi_wp: float = -3.0         # MPa
     ksr_coeff: float = 1000.0
-    root_z0: float = 0.30        # m, rooting depth at planting
-    root_zH: float = 1.0         # m deeper per m of height, down to the bottom of the soil
+    root_z0: float = 0.30        # m, rooting depth at planting (the shallow layer)
+    root_zH: float = 1.0         # m deeper per m of height gained since planting, to the bottom of the soil
+    root_thickness: bool = True  # root density by layer thickness (False = DAESIM's depth from surface)
+    root_sum: bool = True        # add layer conductances (False = DAESIM's weighted mean)
     root_d50: float = 0.40       # m, depth above which half the roots lie (DAESIM's crop default is 0.15)
 
 
@@ -103,15 +137,17 @@ class TreeModel:
         cge = CanopyGasExchange(Leaf=leaf, Canopy=can, CanopyRad=CanopyRadiation(Canopy=can))
         self.soil = SoilLayers(nlevmlsoil=len(p.z), discretise_method="horizon",
                                z_horizon=list(p.z), z_max=float(sum(p.z)))
-        self.plant = PlantModel(Site=self.site, SoilLayers=self.soil, CanopyGasExchange=cge,
+        self.plant = TreePlantModel(Site=self.site, SoilLayers=self.soil, CanopyGasExchange=cge,
                                 BoundaryLayer=BoundaryLayerModule(Site=self.site), SLA=p.SLA,
                                 maxLAI=p.maxLAI, ksr_coeff=p.ksr_coeff, root_distr_d50=p.root_d50, SRD=1e6,
                                 Psi_f=p.Psi_f, sf=p.sf)
+        self.plant.layer_thickness = bool(p.root_thickness)
+        self.plant.add_layers = bool(p.root_sum)
         self.alloc = PlantOptimalAllocation(PlantCH2O=self.plant, tr_L=p.tr_leaf, tr_R=p.tr_root)
         self.dz = np.array(p.z) * (1 - p.stones) * 1000            # mm water per unit theta
         self.th_fc, self.th_wp = self.theta(p.psi_fc), self.theta(p.psi_wp)
         self.th = self.th_fc.copy()
-        self.H = H0
+        self.H, self.H_start = H0, min(H0, 0.3)                    # planted taller = already rooted deeper
         wood = p.stems * p.rho_wood * p.form * np.pi/4 * D0**2 * H0 * self.fC
         self.rings = [[None, wood, 1.0]]                           # [year, C, relative conductivity]
         self.heart = 0.0
@@ -168,7 +204,7 @@ class TreeModel:
         self.gdd += max(Tm-p.T_gdd, 0)
         fat = self.gdd >= p.trigger_gdd or (date.month < 7 and self.start.year == date.year)
         LAI = min(self.Cl/fC*p.SLA, p.maxLAI)
-        zr = min(p.root_z0+p.root_zH*H, float(sum(p.z)))           # DAESIM ties depth to root mass per m2: a crop rule
+        zr = min(p.root_z0+p.root_zH*(H-self.H_start), float(sum(p.z)))           # DAESIM ties depth to root mass per m2: a crop rule
         ks = self.stem_conductance(H, LAI)
         self.plant.k_rl = ks*p.k_leafroot/(ks+p.k_leafroot)
         args = (self.Cl/fC, self.Cr/fC, self.th.copy(), Td, Td, RH, 420e-6*P/1e5, 0.209*P/1e5, P, 2.5,
