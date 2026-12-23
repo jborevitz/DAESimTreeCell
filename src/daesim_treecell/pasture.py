@@ -1,7 +1,10 @@
+"""A perennial C3 pasture on DAESIM2-Plant, with harvest rules and its own two-layer soil water bucket.
 
-import sys, numpy as np, pandas as pd, warnings
-sys.path.insert(0, "/tmp/ext/DAESIM/src")
-warnings.filterwarnings("ignore")
+build() assembles the DAESIM modules for a site; run() steps the sward day by day.
+Separate from the tree model in tree.py: the two share no water, light or carbon.
+Scenarios, weather and results are in the repository's pasture/ folder.
+"""
+import numpy as np, pandas as pd
 from daesim.climate import ClimateModule
 from daesim.management import ManagementModule
 from daesim.plantgrowthphases import PlantGrowthPhases
@@ -48,7 +51,7 @@ def theta_at_psi(Soil, psi):
     return Soil.soilThetaMax_z*(psi/Soil.Psi_e_z)**(-1.0/Soil.b_soil_z)
 
 def run(P, df, cuts=None, init=(60.,20.,80.), theta_fc=None, theta_init=None, record=True, daylight=True, k_drought=0.03, k_frost=0.02, k_dead=0.01, Q10_Rm=2.0, rule=None, Cl_min=5.0, Cs_min=5.0):
-    rule=dict(dict(bolt_frac=None, G_nat=800., stress_thr=None, lai_res=2.0, dead_take=0.8, min_take_gC=45., reprod_stem=0.4, reprod_trmult=2.0, min_gap=30), **(rule or {}))
+    rule=dict(dict(bolt_frac=None, G_nat=800., stress_thr=None, lai_res=2.0, dead_take=0.8, min_take_gC=45., reprod_stem=0.4, reprod_trmult=2.0, min_gap=30, cut_dates=None, lai_trigger=None), **(rule or {}))
     """df: Date, rain, tmax, tmin, srad(MJ/m2/d), vp(hPa). cuts: dict {date: frac} removing frac of standing leaf+stem.
     Daily explicit Euler using DAESim2 PlantModuleCalculator.calculate; 2-layer soil water bucket."""
     Soil=P.PlantCH2O.SoilLayers; dz=np.asarray(Soil.z_horizon) if Soil.z_horizon is not None else None
@@ -73,8 +76,10 @@ def run(P, df, cuts=None, init=(60.,20.,80.), theta_fc=None, theta_init=None, re
         # autumn break: development clock resets on 1 Mar if not already reset by a cut
         if d.month==3 and d.day==1: Gb=0.0
         trig=None
-        if k-last_cut>=rule["min_gap"]:
+        if rule["cut_dates"] and (d.month,d.day) in rule["cut_dates"]: trig="date"
+        elif k-last_cut>=rule["min_gap"]:
             if rule["bolt_frac"] is not None and Gb>=rule["bolt_frac"]*rule["G_nat"]: trig="bolt"
+            if rule["lai_trigger"] is not None and P.PlantCH2O.SLA*Cl/P.PlantCH2O.f_C>=rule["lai_trigger"]: trig="height"
             if rule["stress_thr"] is not None and S>=rule["stress_thr"]: trig="drought" if trig is None else trig+"+drought"
         if trig:
             LAIu=P.PlantCH2O.SLA*Cl/P.PlantCH2O.f_C

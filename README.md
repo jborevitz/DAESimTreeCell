@@ -102,9 +102,11 @@ same results on both to rounding error.
 - `src/daesim_treecell/tree.py`: the model
 - `examples/run_site.py`: run one site from a weather file
 - `tests/`: mass balance, survival, drought and heartwood checks
-- `prior/pasture/`: the earlier perennial pasture model, copied from
-  `jborevitz/regenpodcast` (`research/daesim-offtake`) for reference
+- `src/daesim_treecell/pasture.py`: a perennial C3 pasture with harvest rules, a separate
+  model from the tree
+- `pasture/`: the pasture's scenarios, weather, report and results. See
+  [pasture/README.md](pasture/README.md)
 
 ## Licence
 
-Copyright (c) 2026 Justin Borevitz. [AGPL-3.0](LICENSE), the same licence as DAESIM, which this package extends.
+Copyright (c) 2026 Justin Borevitz. [AGPL-3.0](LICENSE), the same licence as DAESIM, which this package extends. The SILO weather in `pasture/data/silo/` is © State of Queensland, CC BY 4.0.
