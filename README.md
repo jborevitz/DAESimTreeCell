@@ -107,4 +107,4 @@ same results on both to rounding error.
 
 ## Licence
 
-Not chosen yet. DAESIM is AGPL-3.0, which matters for how this package can be licensed.
+Copyright (c) 2026 Justin Borevitz. [AGPL-3.0](LICENSE), the same licence as DAESIM, which this package extends.
