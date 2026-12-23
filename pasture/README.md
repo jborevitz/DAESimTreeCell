@@ -68,7 +68,8 @@ python run_specs.py specs/sweep12__intensive_Nimmitabel_spec.json
 ```
 
 The package pins a faster DAESim branch (4d889a6). The report's results were made with
-Alexander Norton's main (4aa6858).
+Alexander Norton's main (4aa6858). Two 3-year runs (Nimmitabel 2010-2012, Cooma 2017-2019)
+agreed on both to rounding error, with the same cut days.
 
 `DAESIM_PASTURE_WORK` sets where `.cache/<sweep>/` outputs go (default: this
 folder). Each 15-year run takes 20 to 30 minutes on one core; `run_specs.py`
