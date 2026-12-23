@@ -7,6 +7,7 @@ name = "daesim-treecell"
 version = "0.0.1"
 description = "A perennial woody plant functional type for DAESIM2-Plant, with a dividing cambium"
 requires-python = ">=3.9"
+license = {text = "AGPL-3.0"}
 dependencies = [
   "numpy", "pandas", "scipy", "attrs",
   "daesim @ git+https://github.com/thestochasticman/DAESIM@4d889a6299c18e0c6d8c9ad14956f4b57da1431a",
